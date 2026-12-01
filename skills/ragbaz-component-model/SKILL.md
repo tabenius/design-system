@@ -1,6 +1,6 @@
 ---
 name: ragbaz-component-model
-description: Conventions for WIT component-model contracts and WASI Preview-2 components in the ragbaz fleet - how to express cross-cutting concerns (audit, policy), liveness, and runtime observability across a component boundary. Use when adding or changing a WIT interface or world, when a component needs logging, metrics or tracing, when something must stream or stay live, when asked how to do "AOP", "aspect", "middleware", "cross-cutting", "reactive", "streaming", "backpressure", "observability", "tracing" or "telemetry" inside a WASM component, or when deciding whether something belongs in the WIT contract or in the host. Triggers on "WIT", "wit-bindgen", "wasm component", "wasm32-wasip2", "component model", "wasmtime serve", "world", "interface", "exports", "imports", "gate", "trace", "metric", "span", "SSE".
+description: Conventions for WIT component-model contracts and WASI Preview-2 components in the ragbaz fleet - how to express cross-cutting concerns (audit, policy), liveness, and runtime observability across a component boundary. Use when adding or changing a WIT interface or world, when a component needs logging, metrics or tracing, when something must stream or stay live, when asked how to do "AOP", "aspect", "middleware", "cross-cutting", "reactive", "streaming", "backpressure", "observability", "tracing" or "telemetry" inside a WASM component, or when deciding whether something belongs in the WIT contract or in the host, or whether code belongs in a portable core or a native host. Triggers on "portable", "native", "edge", "split core", "wasm build fails", "rbq-native", "WIT", "wit-bindgen", "wasm component", "wasm32-wasip2", "component model", "wasmtime serve", "world", "interface", "exports", "imports", "gate", "trace", "metric", "span", "SSE".
 ---
 
 # ragbaz component model
@@ -17,6 +17,53 @@ decisions that are the same everywhere.
 > working directory, and not wherever this skill is symlinked from. The fleet has
 > moved more than once, so resolve it from `__file__` (or two `cd ..`) rather
 > than from a remembered absolute path.
+
+## 0. Portable core, native host
+
+Every fleet codebase splits into code that could run anywhere — wasmtime,
+an edge worker, a browser — and code that needs a native box. Decide the
+tier of new code before writing it; moving it later is the expensive part.
+
+| tier | runs on | may use | Rust crate shape |
+|---|---|---|---|
+| **portable core** | wasm32-wasip2 (wasmtime), wasm32-unknown-unknown (edge, browser), native | pure std (no process, socket or OS-lock calls), serde, hashing; I/O only through host traits or WIT imports | `<name>-core` |
+| **WASI host** | wasmtime | `wasi:*` imports, the owner's WIT host interfaces | `<name>-wasi` |
+| **edge host** | Workers / browser | JS bindings, fetch | in the edge app |
+| **native host** | Linux, Android, macOS, Windows | subprocesses, Unix sockets, sockets, OS locks, keyrings, TLS stacks | `<name>-native` |
+
+Rules:
+
+- **Dependencies point inward.** Hosts depend on the core, never the reverse.
+  A core that depends on a native crate can never build for wasm, because every
+  native-only dependency comes along with it.
+- **The core owns the rules, the host owns the I/O.** Parsing another tool's
+  output, identity rules, merging, selection and validation are core code. Only
+  the transport that fetches the bytes is host code. The core exposes a small
+  trait (Rust) or imports an interface (WIT); each host implements it.
+- **Prefer an API or IPC to a subprocess.** When a fleet service has an HTTP or
+  socket API, the native host talks to it (loopback HTTP, a Unix socket, or
+  HTTPS) and keeps spawning its CLI only as a fallback. An API call is also the
+  only path a WASI or edge host can take.
+- **Keep C out of lean builds.** Put TLS stacks (`ring`, `rustls`) and other
+  C-building dependencies behind a feature on the native host, so lean and
+  cross-compiled (Android) builds stay pure Rust. Loopback HTTP and Unix-socket
+  IPC need no TLS.
+- **Prefer std to a native-only crate.** `File::lock`/`try_lock` replace `fs2`;
+  a `try_wait` poll replaces `wait-timeout`. A std call that is unsupported
+  on wasm compiles and fails at run time with an error; a native-only crate
+  fails the build.
+- **Prove it in CI**, not in review:
+  `cargo check -p <name>-core --no-default-features --target wasm32-wasip2` and
+  `--target wasm32-unknown-unknown`. Browser wasm needs
+  `getrandom = { features = ["js"] }` as a target-specific dependency.
+- **The same split holds outside Rust.** In Python or TypeScript, pure modules
+  take data and return data; adapter modules do the I/O (Frog's `model_backend`
+  next to `model_local`).
+
+Reference implementation: rebsync. `rebsync-core::repo_registry` is pure and
+defines `Host`; `rbq-native::repos` implements it for the Frog CLI, the Frog
+model API (loopback HTTP, HTTPS behind the `https` feature, or a Unix socket),
+directory walks and `git pull`. CI job `core-wasm` checks both wasm targets.
 
 ## Who owns what
 
