@@ -52,6 +52,10 @@ Rules:
   a `try_wait` poll replaces `wait-timeout`. A std call that is unsupported
   on wasm compiles and fails at run time with an error; a native-only crate
   fails the build.
+- **Arch-none components import only `ragbaz:host`.** Build them for
+  `wasm32-unknown-unknown` with `wit-bindgen`, so they carry no WASI and no JS
+  glue; compose the null host for wasmtime, map the JS host through jco.
+  Crates they use must not enable `getrandom/js` (use `custom`).
 - **Prove it in CI**, not in review:
   `cargo check -p <name>-core --no-default-features --target wasm32-wasip2` and
   `--target wasm32-unknown-unknown`. Browser wasm needs
@@ -75,6 +79,7 @@ single-crate form: portable by default-features = false, `native` on by default.
 |---|---|---|
 | `konsonans:governance@0.1.0` | `BAZ.AI-Governance/` | governance node, replica and agent-proxy worlds; private, coordinated through frog |
 | `nostoi:audit@0.1.0` | `nostoi/` | audit chains + attestations; bindings/component/wit/world.wit |
+| `ragbaz:host@0.1.0` | `ragbaz-unit-core/` | host capabilities for portable components (entropy, clocks, object store, HTTP, identity); `wit/host.wit`, null and JS providers in `hosts/` |
 | terminal tokens, themes, glyphs, bindings | this repository | unrelated to components; see `ragbaz-design-language` |
 
 ## Vocabulary
