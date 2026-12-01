@@ -60,10 +60,14 @@ Rules:
   take data and return data; adapter modules do the I/O (Frog's `model_backend`
   next to `model_local`).
 
-Reference implementation: rebsync. `rebsync-core::repo_registry` is pure and
-defines `Host`; `rbq-native::repos` implements it for the Frog CLI, the Frog
-model API (loopback HTTP, HTTPS behind the `https` feature, or a Unix socket),
-directory walks and `git pull`. CI job `core-wasm` checks both wasm targets.
+Reference implementation: rebsync. `rebsync-core` is the portable tier (CAS,
+placement, receipts, transfer, evacuation, the `ObjectStorage` trait with an
+in-memory store, repository discovery rules and its `Host` trait).
+`rbq-native` holds every process, socket and native crate (Git, restic, peers,
+QUIC, servers, keyrings, the filesystem store, Frog over CLI, HTTP(S) or a Unix
+socket) and re-exports the core, so native consumers depend on one crate.
+CI job `core-wasm` checks both wasm targets. ragbaz-unit-core uses the
+single-crate form: portable by default-features = false, `native` on by default.
 
 ## Who owns what
 
